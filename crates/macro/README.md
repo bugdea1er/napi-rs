@@ -28,6 +28,35 @@ fn get_cwd<T: Fn(String) -> Result<()>>(callback: T) {
 }
 ```
 
+## Borrowed function arguments
+
+An immutable `&T` argument can be converted from JavaScript when either `T`
+implements `FromNapiRef`, or `T: ToOwned` and `T::Owned` implements
+`FromNapiValue`. The latter lets functions use borrowed standard-library views:
+
+```rust
+#[napi]
+fn parent(path: &std::path::Path) -> Option<std::path::PathBuf> {
+  path.parent().map(std::path::Path::to_owned)
+}
+
+#[napi]
+async fn after_yield(input: &str) -> String {
+  tokio::task::yield_now().await;
+  input.to_owned()
+}
+```
+
+For the `ToOwned` path, napi-rs converts the JavaScript value into owned Rust
+storage (`String` for `str`, `PathBuf` for `Path`, or `OsString` for `OsStr`) and
+passes a reference to that storage. An async wrapper moves the storage into its
+future, so the reference remains valid across `.await`. This is a copy/conversion,
+not a zero-copy borrow of JavaScript string memory.
+
+Existing `FromNapiRef` implementations take priority, preserving class and
+`External<T>` identity, alias checks, and disposal behavior. Typed-array slices,
+mutable references, and `&Env` keep their specialized conversions.
+
 ## Symbol-keyed class members
 
 Use `symbol_for` on a class method, getter, setter, or public field to expose it

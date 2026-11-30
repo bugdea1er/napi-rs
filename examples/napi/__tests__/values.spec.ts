@@ -48,6 +48,11 @@ import {
   testUtf8Methods,
   roundtripStr,
   appendToOsString,
+  borrowedOsStr,
+  borrowedStrAsync,
+  borrowedPathAsync,
+  borrowedOsStrAsync,
+  customBorrowedString,
   joinPath,
   pathParent,
   getNums,
@@ -489,6 +494,18 @@ test('PathBuf / Path', (t) => {
   const nested = join('tmp', 'dir', 'baz.txt')
   t.is(pathParent(nested), dirname(nested))
   t.is(pathParent('baz.txt'), '')
+})
+
+test('borrowed ToOwned arguments', async (t) => {
+  const value = 'JavaScript 🌳\u0000after NUL'
+  t.is(borrowedOsStr(value), value)
+  t.is(customBorrowedString(value), value)
+  t.is(await borrowedStrAsync(value), value)
+  t.is(await borrowedOsStrAsync(value), value)
+  t.is(
+    await borrowedPathAsync(join('tmp', 'borrowed')),
+    join('tmp', 'borrowed', 'after-await'),
+  )
 })
 
 test('JsStringLatin1::from_external tests', (t) => {

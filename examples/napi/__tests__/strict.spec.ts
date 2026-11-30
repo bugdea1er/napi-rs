@@ -18,6 +18,7 @@ import {
   validateHashMap,
   validatePromise,
   validateString,
+  validateBorrowedString,
   validateSymbol,
   validateNull,
   validateUndefined,
@@ -26,6 +27,7 @@ import {
   KindInValidate,
   StatusInValidate,
   returnUndefinedIfInvalid,
+  returnUndefinedIfInvalidBorrowed,
   returnUndefinedIfInvalidPromise,
   validateOptional,
   shutdownRuntime,
@@ -171,8 +173,14 @@ test('should validate promise', async (t) => {
 
 test('should validate string', (t) => {
   t.is(validateString('hello'), 'hello!')
+  t.is(validateBorrowedString('hello'), 'hello!')
   // @ts-expect-error
   t.throws(() => validateString(1), {
+    code: 'InvalidArg',
+    message: 'Expect value to be String, but received Number',
+  })
+  // @ts-expect-error
+  t.throws(() => validateBorrowedString(1), {
     code: 'InvalidArg',
     message: 'Expect value to be String, but received Number',
   })
@@ -228,6 +236,9 @@ test('should return undefined if arg is invalid', (t) => {
   t.is(returnUndefinedIfInvalid(true), false)
   // @ts-expect-error
   t.is(returnUndefinedIfInvalid(1), undefined)
+  t.is(returnUndefinedIfInvalidBorrowed('hello'), 'hello')
+  // @ts-expect-error
+  t.is(returnUndefinedIfInvalidBorrowed(1), undefined)
 })
 
 test('should return Promise.reject() if arg is not Promise', async (t) => {

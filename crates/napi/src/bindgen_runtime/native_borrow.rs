@@ -1535,6 +1535,47 @@ fn current_native_borrow_scope_entry() -> Option<()> {
   NATIVE_BORROW_SCOPES.with(|scopes| scopes.borrow().last().map(|_| ()))
 }
 
+/// Roots an immutable `FromNapiRef` argument when its generated callback scope is async.
+///
+/// The `ToOwned` reference-argument fallback does not call this helper because its Rust-owned
+/// storage is independent of the input JavaScript value.
+///
+/// # Safety
+///
+/// Call it on the callback's JavaScript thread, during generated argument conversion, with a live
+/// `value` belonging to `env`.
+#[doc(hidden)]
+pub unsafe fn root_current_async_ref_arg(env: sys::napi_env, value: sys::napi_value) -> Result<()> {
+  let shared = NATIVE_BORROW_SCOPES.with(|scopes| match scopes.borrow().last() {
+    Some(ScopeEntry::Collecting(Some(storage))) => Some(storage.clone()),
+    _ => None,
+  });
+  let Some(shared) = shared else {
+    return Ok(());
+  };
+  let mut storage = lock_storage(&shared);
+  if !storage.root_values {
+    return Ok(());
+  }
+  if value.is_null() {
+    return Err(Error::new(
+      Status::InvalidArg,
+      "referenced ptr is null".to_owned(),
+    ));
+  }
+  let mut reference = ptr::null_mut();
+  let status = unsafe { sys::napi_create_reference(env, value, 1, &mut reference) };
+  if status != sys::Status::napi_ok {
+    return Err(Error::new(
+      Status::from(status),
+      "failed to create napi ref".to_owned(),
+    ));
+  }
+  storage.capture_custom_gc(env);
+  storage.roots.push(NativeBorrowRoot { env, reference });
+  Ok(())
+}
+
 fn missing_native_borrow_scope_error() -> Error {
   Error::new(
     Status::InvalidArg,

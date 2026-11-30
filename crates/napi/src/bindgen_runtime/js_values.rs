@@ -1,4 +1,6 @@
 use std::{
+  borrow::Borrow,
+  marker::PhantomData,
   ptr,
   rc::Rc,
   sync::{Arc, Mutex},
@@ -139,6 +141,203 @@ pub trait FromNapiMutRef {
     env: sys::napi_env,
     napi_val: sys::napi_value,
   ) -> Result<&'static mut Self>;
+}
+
+/// Dispatch marker used by generated callback glue for immutable reference arguments.
+///
+/// The extra reference on the preferred implementation gives `FromNapiRef` priority over the
+/// `ToOwned` fallback without unstable specialization.
+#[doc(hidden)]
+pub struct NapiRefArg<T: ?Sized>(PhantomData<fn() -> T>);
+
+impl<T: ?Sized> NapiRefArg<T> {
+  #[doc(hidden)]
+  pub const fn new() -> Self {
+    Self(PhantomData)
+  }
+}
+
+/// Selects immutable-reference conversion while preferring `FromNapiRef`.
+#[doc(hidden)]
+pub trait SelectNapiRefArg<T: ?Sized> {
+  type Strategy: NapiRefArgStrategy<T>;
+
+  #[doc(hidden)]
+  fn select_napi_ref_arg(self) -> Self::Strategy;
+}
+
+#[doc(hidden)]
+pub struct FromNapiRefStrategy<T: ?Sized>(PhantomData<fn() -> T>);
+
+#[doc(hidden)]
+pub struct ToOwnedStrategy<T: ?Sized>(PhantomData<fn() -> T>);
+
+impl<T: FromNapiRef + ?Sized + 'static> SelectNapiRefArg<T> for &&NapiRefArg<T> {
+  type Strategy = FromNapiRefStrategy<T>;
+
+  fn select_napi_ref_arg(self) -> Self::Strategy {
+    FromNapiRefStrategy(PhantomData)
+  }
+}
+
+impl<T: ToOwned + ?Sized> SelectNapiRefArg<T> for &NapiRefArg<T>
+where
+  T::Owned: FromNapiValue,
+{
+  type Strategy = ToOwnedStrategy<T>;
+
+  fn select_napi_ref_arg(self) -> Self::Strategy {
+    ToOwnedStrategy(PhantomData)
+  }
+}
+
+/// Converts an immutable reference argument while retaining the storage backing the reference.
+#[doc(hidden)]
+pub trait NapiRefArgStrategy<T: ?Sized> {
+  type Storage;
+
+  /// # Safety
+  ///
+  /// `env` and `napi_val` must be valid for the duration of the generated callback conversion.
+  unsafe fn from_napi_ref_arg(
+    &self,
+    env: sys::napi_env,
+    napi_val: sys::napi_value,
+  ) -> Result<Self::Storage>;
+
+  #[doc(hidden)]
+  fn borrow_napi_ref_arg<'a>(&self, storage: &'a Self::Storage) -> &'a T;
+}
+
+impl<T: FromNapiRef + ?Sized + 'static> NapiRefArgStrategy<T> for FromNapiRefStrategy<T> {
+  type Storage = &'static T;
+
+  unsafe fn from_napi_ref_arg(
+    &self,
+    env: sys::napi_env,
+    napi_val: sys::napi_value,
+  ) -> Result<Self::Storage> {
+    let value = unsafe { T::from_napi_ref(env, napi_val)? };
+    // Third-party `FromNapiRef` implementations do not necessarily register their value with
+    // the native borrow scope, so preserve the generated async root for this branch.
+    unsafe { super::root_current_async_ref_arg(env, napi_val)? };
+    Ok(value)
+  }
+
+  fn borrow_napi_ref_arg<'a>(&self, storage: &'a Self::Storage) -> &'a T {
+    storage
+  }
+}
+
+impl<T: ToOwned + ?Sized> NapiRefArgStrategy<T> for ToOwnedStrategy<T>
+where
+  T::Owned: FromNapiValue,
+{
+  type Storage = T::Owned;
+
+  unsafe fn from_napi_ref_arg(
+    &self,
+    env: sys::napi_env,
+    napi_val: sys::napi_value,
+  ) -> Result<Self::Storage> {
+    unsafe { T::Owned::from_napi_value(env, napi_val) }
+  }
+
+  fn borrow_napi_ref_arg<'a>(&self, storage: &'a Self::Storage) -> &'a T {
+    storage.borrow()
+  }
+}
+
+/// Validates an immutable reference argument using the same dispatch branch as conversion.
+#[doc(hidden)]
+pub trait ValidateNapiRefArg<T: ?Sized> {
+  /// # Safety
+  ///
+  /// `env` and `napi_val` must be valid Node-API values.
+  unsafe fn validate_napi_ref_arg(
+    &self,
+    env: sys::napi_env,
+    napi_val: sys::napi_value,
+  ) -> Result<sys::napi_value>;
+}
+
+impl<T: FromNapiRef + ?Sized + 'static> ValidateNapiRefArg<T> for FromNapiRefStrategy<T>
+where
+  &'static T: ValidateNapiValue,
+{
+  unsafe fn validate_napi_ref_arg(
+    &self,
+    env: sys::napi_env,
+    napi_val: sys::napi_value,
+  ) -> Result<sys::napi_value> {
+    unsafe { <&'static T as ValidateNapiValue>::validate(env, napi_val) }
+  }
+}
+
+impl<T: ToOwned + ?Sized> ValidateNapiRefArg<T> for ToOwnedStrategy<T>
+where
+  T::Owned: FromNapiValue + ValidateNapiValue,
+{
+  unsafe fn validate_napi_ref_arg(
+    &self,
+    env: sys::napi_env,
+    napi_val: sys::napi_value,
+  ) -> Result<sys::napi_value> {
+    unsafe { T::Owned::validate(env, napi_val) }
+  }
+}
+
+#[cfg(test)]
+mod ref_arg_tests {
+  use super::*;
+
+  #[derive(Clone, Debug, PartialEq)]
+  struct Both(u8);
+
+  static BORROWED_BOTH: Both = Both(1);
+
+  impl FromNapiRef for Both {
+    unsafe fn from_napi_ref(
+      _env: sys::napi_env,
+      _napi_val: sys::napi_value,
+    ) -> Result<&'static Self> {
+      Ok(&BORROWED_BOTH)
+    }
+  }
+
+  impl FromNapiValue for Both {
+    unsafe fn from_napi_value(_env: sys::napi_env, _napi_val: sys::napi_value) -> Result<Self> {
+      Ok(Both(2))
+    }
+  }
+
+  #[derive(Clone, Debug, PartialEq)]
+  struct OwnedOnly(u8);
+
+  impl FromNapiValue for OwnedOnly {
+    unsafe fn from_napi_value(_env: sys::napi_env, _napi_val: sys::napi_value) -> Result<Self> {
+      Ok(OwnedOnly(3))
+    }
+  }
+
+  #[test]
+  fn ref_arg_dispatch_prefers_from_napi_ref() {
+    let marker = NapiRefArg::<Both>::new();
+    let strategy = (&&marker).select_napi_ref_arg();
+    let storage =
+      unsafe { strategy.from_napi_ref_arg(std::ptr::null_mut(), std::ptr::null_mut()) }.unwrap();
+    assert!(std::ptr::eq(storage, &BORROWED_BOTH));
+  }
+
+  #[test]
+  fn ref_arg_dispatch_falls_back_to_to_owned() {
+    let marker = NapiRefArg::<OwnedOnly>::new();
+    let strategy = (&&marker).select_napi_ref_arg();
+    let storage =
+      unsafe { strategy.from_napi_ref_arg(std::ptr::null_mut(), std::ptr::null_mut()) }.unwrap();
+    assert_eq!(storage, OwnedOnly(3));
+    assert_eq!(strategy.borrow_napi_ref_arg(&storage), &OwnedOnly(3));
+  }
 }
 
 impl<T: FromNapiRef + 'static> FromNapiValue for &T {

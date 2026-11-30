@@ -94,6 +94,11 @@ fn validate_string(s: String) -> String {
 }
 
 #[napi(strict)]
+fn validate_borrowed_string(s: &str) -> String {
+  format!("{s}!")
+}
+
+#[napi(strict)]
 fn validate_symbol(_s: JsSymbol) -> bool {
   true
 }
@@ -135,6 +140,11 @@ pub fn validate_string_enum(input: StatusInValidate) -> String {
 #[napi(return_if_invalid)]
 fn return_undefined_if_invalid(input: bool) -> bool {
   !input
+}
+
+#[napi(return_if_invalid)]
+fn return_undefined_if_invalid_borrowed(input: &str) -> String {
+  input.to_owned()
 }
 
 #[napi(return_if_invalid)]
