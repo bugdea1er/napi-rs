@@ -1115,6 +1115,14 @@ export interface BindingVitePluginMeta {
  */
 export declare function blockBorrowGate(gate: number): Promise<void>
 
+export declare function borrowedOsStr(s: string): string
+
+export declare function borrowedOsStrAsync(s: string): Promise<string>
+
+export declare function borrowedPathAsync(path: string): Promise<string>
+
+export declare function borrowedStrAsync(s: string): Promise<string>
+
 /** Number of tasks currently blocked inside `wait_borrow_gate`. */
 export declare function borrowGateWaiters(id: number): number
 
@@ -1489,6 +1497,8 @@ export declare function createUseNullableStruct(): UseNullableStruct
 export declare function createZeroCopyLatin1String(): string
 
 export declare function createZeroCopyUtf16String(): string
+
+export declare function customBorrowedString(input: string): string
 
 export declare function customGcRefCounts(): CustomGcRefCounts
 
@@ -2393,6 +2403,8 @@ export declare function returnUndefined(): void
 
 export declare function returnUndefinedIfInvalid(input: boolean): boolean
 
+export declare function returnUndefinedIfInvalidBorrowed(input: string): string
+
 export declare function returnUndefinedIfInvalidPromise(input: Promise<boolean>): Promise<boolean>
 
 /**
@@ -2746,6 +2758,8 @@ export declare function validateArray(arr: Array<number>): number
 export declare function validateBigint(input: bigint): bigint
 
 export declare function validateBoolean(i: boolean): boolean
+
+export declare function validateBorrowedString(s: string): string
 
 export declare function validateBuffer(b: Buffer): number
 

@@ -562,7 +562,8 @@ impl NapiFn {
                 }
               }
             }
-            let (arg_conversion, arg_type) = self.gen_ty_arg_conversion(&ident, i, pat_type)?;
+            let (arg_conversion, arg_type, arg_expression) =
+              self.gen_ty_arg_conversion(&ident, i, pat_type)?;
             if NapiArgType::MutRef == arg_type {
               mut_ref_spans.push(pat_type.ty.span());
             }
@@ -575,7 +576,7 @@ impl NapiFn {
               continue;
             }
             arg_conversions.push(arg_conversion);
-            args.push(quote! { #ident });
+            args.push(arg_expression.unwrap_or_else(|| quote! { #ident }));
           }
         }
         NapiFnArgKind::Callback(cb) => {
@@ -605,7 +606,7 @@ impl NapiFn {
     arg_name: &Ident,
     index: usize,
     path: &syn::PatType,
-  ) -> BindgenResult<(TokenStream, NapiArgType)> {
+  ) -> BindgenResult<(TokenStream, NapiArgType, Option<TokenStream>)> {
     let mut ty = *path.ty.clone();
     let type_check = if self.return_if_invalid {
       quote! {
@@ -646,7 +647,7 @@ impl NapiFn {
             <#elem as napi::bindgen_prelude::FromNapiMutRef>::from_napi_mut_ref(env, cb.get_arg(#index))?
           };
         };
-        Ok((q, NapiArgType::MutRef))
+        Ok((q, NapiArgType::MutRef, None))
       }
       syn::Type::Reference(syn::TypeReference {
         mutability, elem, ..
@@ -661,51 +662,77 @@ impl NapiFn {
                     <&mut #elem as napi::bindgen_prelude::FromNapiValue>::from_napi_value(env, cb.get_arg(#index))?
                   };
                 };
-                return Ok((q, NapiArgType::Ref));
+                return Ok((q, NapiArgType::Ref, None));
               }
             }
           }
         }
-        let q = if mutability.is_some() {
-          quote! {
+        if mutability.is_some() {
+          let q = quote! {
             let #arg_name = {
               #type_check
               <#elem as napi::bindgen_prelude::FromNapiMutRef>::from_napi_mut_ref(env, cb.get_arg(#index))?
             }
-          }
-        } else {
-          // `qself: None` keeps qualified-self paths like `&<T as Trait>::Env`
-          // on the normal `FromNapiRef` extraction path, matching typegen.
-          if let syn::Type::Path(syn::TypePath {
-            qself: None, path, ..
-          }) = &*elem
-          {
-            if let Some(syn::PathSegment { ident, .. }) = path.segments.last() {
-              if ident == "Env" {
-                return Ok((quote! {}, NapiArgType::Env));
-              } else if ident == "str" {
-                bail_span!(
-                  elem,
-                  "JavaScript String is primitive and cannot be passed by reference"
-                );
-              }
+          };
+          return Ok((q, NapiArgType::MutRef, None));
+        }
+
+        // `qself: None` keeps qualified-self paths like `&<T as Trait>::Env`
+        // on normal immutable-reference dispatch, matching typegen.
+        if let syn::Type::Path(syn::TypePath {
+          qself: None, path, ..
+        }) = &*elem
+        {
+          if let Some(syn::PathSegment { ident, .. }) = path.segments.last() {
+            if ident == "Env" {
+              return Ok((quote! {}, NapiArgType::Env, None));
             }
           }
+        }
+
+        let marker_name = Ident::new(&format!("__napi_ref_arg_{arg_name}"), Span::call_site());
+        let strategy_name = Ident::new(
+          &format!("__napi_ref_arg_strategy_{arg_name}"),
+          Span::call_site(),
+        );
+        let ref_type_check = if self.return_if_invalid {
           quote! {
-            let #arg_name = {
-              #type_check
-              <#elem as napi::bindgen_prelude::FromNapiRef>::from_napi_ref(env, cb.get_arg(#index))?
-            };
+            if let Ok(maybe_promise) = #strategy_name.validate_napi_ref_arg(env, #arg_conversion) {
+              if !maybe_promise.is_null() {
+                return Ok(maybe_promise);
+              }
+            } else {
+              return Ok(std::ptr::null_mut());
+            }
           }
+        } else if self.strict {
+          quote! {
+            let maybe_promise =
+              #strategy_name.validate_napi_ref_arg(env, #arg_conversion)?;
+            if !maybe_promise.is_null() {
+              return Ok(maybe_promise);
+            }
+          }
+        } else {
+          quote! {}
         };
-        Ok((
-          q,
-          if mutability.is_some() {
-            NapiArgType::MutRef
-          } else {
-            NapiArgType::Ref
-          },
-        ))
+        let q = quote! {
+          use napi::bindgen_prelude::{
+            NapiRefArgStrategy as _,
+            SelectNapiRefArg as _,
+            ValidateNapiRefArg as _,
+          };
+          let #marker_name = napi::bindgen_prelude::NapiRefArg::<#elem>::new();
+          let #strategy_name = (&&#marker_name).select_napi_ref_arg();
+          let #arg_name = {
+            #ref_type_check
+            #strategy_name.convert_napi_ref_arg(env, #arg_conversion)?
+          };
+        };
+        let arg_expression = quote! {
+          #strategy_name.borrow_napi_ref_arg(&#arg_name)
+        };
+        Ok((q, NapiArgType::Value, Some(arg_expression)))
       }
       _ => {
         hidden_ty_lifetime(&mut ty)?;
@@ -762,7 +789,7 @@ impl NapiFn {
             #from_napi_value
           };
         };
-        Ok((q, arg_type))
+        Ok((q, arg_type, None))
       }
     }
   }

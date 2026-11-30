@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use napi::{bindgen_prelude::*, JsString, JsStringLatin1, JsStringUtf16, JsStringUtf8};
@@ -21,8 +21,8 @@ pub struct Utf8MethodsResult {
 }
 
 #[napi]
-pub fn contains(source: String, target: String) -> bool {
-  source.contains(&target)
+pub fn contains(source: &str, target: &str) -> bool {
+  source.contains(target)
 }
 
 #[napi]
@@ -54,13 +54,64 @@ pub fn append_to_os_string(s: OsString) -> OsString {
 }
 
 #[napi]
-pub fn join_path(path: PathBuf, segment: String) -> PathBuf {
+pub fn join_path(path: &Path, segment: &str) -> PathBuf {
   path.join(segment)
 }
 
 #[napi]
-pub fn path_parent(path: PathBuf) -> Option<PathBuf> {
+pub fn path_parent(path: &Path) -> Option<PathBuf> {
   path.parent().map(Path::to_path_buf)
+}
+
+#[napi]
+pub fn borrowed_os_str(s: &OsStr) -> OsString {
+  s.to_owned()
+}
+
+#[napi]
+pub async fn borrowed_str_async(s: &str) -> String {
+  tokio::task::yield_now().await;
+  s.to_owned()
+}
+
+#[napi]
+pub async fn borrowed_path_async(path: &Path) -> PathBuf {
+  tokio::task::yield_now().await;
+  path.join("after-await")
+}
+
+#[napi]
+pub async fn borrowed_os_str_async(s: &OsStr) -> OsString {
+  tokio::task::yield_now().await;
+  s.to_owned()
+}
+
+#[derive(Clone)]
+pub struct CustomBorrowedString(String);
+
+impl TypeName for CustomBorrowedString {
+  fn type_name() -> &'static str {
+    "CustomBorrowedString"
+  }
+
+  fn value_type() -> ValueType {
+    ValueType::String
+  }
+}
+
+impl ValidateNapiValue for CustomBorrowedString {}
+
+impl FromNapiValue for CustomBorrowedString {
+  unsafe fn from_napi_value(env: sys::napi_env, napi_val: sys::napi_value) -> Result<Self> {
+    Ok(Self(unsafe { String::from_napi_value(env, napi_val)? }))
+  }
+}
+
+#[napi]
+pub fn custom_borrowed_string(
+  #[napi(ts_arg_type = "string")] input: &CustomBorrowedString,
+) -> String {
+  input.0.clone()
 }
 
 #[napi]

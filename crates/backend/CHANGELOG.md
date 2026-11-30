@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- *(backend)* generate sync and async wrappers for immutable `ToOwned` reference arguments
+
 ## [8.0.0](https://github.com/napi-rs/napi-rs/compare/napi-derive-backend-v7.0.1...napi-derive-backend-v8.0.0) - 2026-11-23
 
 ### Fixed
