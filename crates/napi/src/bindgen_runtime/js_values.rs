@@ -199,7 +199,7 @@ pub trait NapiRefArgStrategy<T: ?Sized> {
   /// # Safety
   ///
   /// `env` and `napi_val` must be valid for the duration of the generated callback conversion.
-  unsafe fn from_napi_ref_arg(
+  unsafe fn convert_napi_ref_arg(
     &self,
     env: sys::napi_env,
     napi_val: sys::napi_value,
@@ -212,7 +212,7 @@ pub trait NapiRefArgStrategy<T: ?Sized> {
 impl<T: FromNapiRef + ?Sized + 'static> NapiRefArgStrategy<T> for FromNapiRefStrategy<T> {
   type Storage = &'static T;
 
-  unsafe fn from_napi_ref_arg(
+  unsafe fn convert_napi_ref_arg(
     &self,
     env: sys::napi_env,
     napi_val: sys::napi_value,
@@ -235,7 +235,7 @@ where
 {
   type Storage = T::Owned;
 
-  unsafe fn from_napi_ref_arg(
+  unsafe fn convert_napi_ref_arg(
     &self,
     env: sys::napi_env,
     napi_val: sys::napi_value,
@@ -325,7 +325,7 @@ mod ref_arg_tests {
     let marker = NapiRefArg::<Both>::new();
     let strategy = (&&marker).select_napi_ref_arg();
     let storage =
-      unsafe { strategy.from_napi_ref_arg(std::ptr::null_mut(), std::ptr::null_mut()) }.unwrap();
+      unsafe { strategy.convert_napi_ref_arg(std::ptr::null_mut(), std::ptr::null_mut()) }.unwrap();
     assert!(std::ptr::eq(storage, &BORROWED_BOTH));
   }
 
@@ -334,7 +334,7 @@ mod ref_arg_tests {
     let marker = NapiRefArg::<OwnedOnly>::new();
     let strategy = (&&marker).select_napi_ref_arg();
     let storage =
-      unsafe { strategy.from_napi_ref_arg(std::ptr::null_mut(), std::ptr::null_mut()) }.unwrap();
+      unsafe { strategy.convert_napi_ref_arg(std::ptr::null_mut(), std::ptr::null_mut()) }.unwrap();
     assert_eq!(storage, OwnedOnly(3));
     assert_eq!(strategy.borrow_napi_ref_arg(&storage), &OwnedOnly(3));
   }

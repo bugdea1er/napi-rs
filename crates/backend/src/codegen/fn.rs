@@ -726,7 +726,7 @@ impl NapiFn {
           let #strategy_name = (&&#marker_name).select_napi_ref_arg();
           let #arg_name = {
             #ref_type_check
-            #strategy_name.from_napi_ref_arg(env, #arg_conversion)?
+            #strategy_name.convert_napi_ref_arg(env, #arg_conversion)?
           };
         };
         let arg_expression = quote! {
