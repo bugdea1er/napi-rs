@@ -633,6 +633,30 @@ impl NapiFn {
             }
           };
         }
+        Some(FnSelf::Value) => {
+          // The impl macro cannot see `#[napi(copy)]` on the struct. The marker
+          // is implemented only for those classes, so every other owned `self`
+          // still fails with the historical receiver error.
+          let span = self.by_value_self_span.unwrap_or_else(|| self.name.span());
+          let parent_at_receiver = Ident::new(&parent.to_string(), span);
+          // Keep the copy inside the marker bound so a non-copy receiver reports
+          // only that missing trait, not a second `T: Copy` error from the helper.
+          let copy_self = quote::quote_spanned! {span=>
+            __napi_copy_self::<#parent_at_receiver>(env, cb.this())?
+          };
+          receiver_conversion = quote! {
+            #[allow(unused_unsafe)]
+            let this = unsafe {
+              fn __napi_copy_self<T: napi::bindgen_prelude::NapiByValueReceiver>(
+                env: napi::bindgen_prelude::sys::napi_env,
+                napi_val: napi::bindgen_prelude::sys::napi_value,
+              ) -> napi::bindgen_prelude::Result<T> {
+                unsafe { napi::bindgen_prelude::unwrap_copy_class_value::<T>(env, napi_val) }
+              }
+              #copy_self
+            };
+          };
+        }
         Some(FnSelf::MutRef) => {
           receiver_unwrap = quote! {
             let this_ptr = cb.unwrap_raw::<#parent>()?;
@@ -677,7 +701,7 @@ impl NapiFn {
             }
           };
         }
-        _ => {}
+        None => {}
       };
     }
 
@@ -936,11 +960,7 @@ impl NapiFn {
     let name = &self.name;
 
     match self.fn_self {
-      Some(FnSelf::Value) => {
-        // impossible, panic! in parser
-        unreachable!();
-      }
-      Some(FnSelf::Ref) | Some(FnSelf::MutRef) => quote! { this.#name },
+      Some(FnSelf::Value) | Some(FnSelf::Ref) | Some(FnSelf::MutRef) => quote! { this.#name },
       None => match &self.parent {
         Some(class) => quote! { #class::#name },
         None => quote! { #name },

@@ -10,6 +10,19 @@ pub struct DerivedCopy {
   pub x: i32,
 }
 
+#[napi]
+impl DerivedCopy {
+  #[napi]
+  pub fn into_x(self) -> i32 {
+    self.x
+  }
+
+  #[napi]
+  pub async fn async_into_x(self) -> i32 {
+    self.x
+  }
+}
+
 #[napi(copy)]
 pub struct ManualCopy {
   x: i32,

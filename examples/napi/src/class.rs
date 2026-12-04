@@ -844,6 +844,16 @@ impl CopyPoint {
     self.y += other.y;
     self.x + self.y
   }
+
+  #[napi]
+  pub fn into_sum(self) -> i32 {
+    self.x + self.y
+  }
+
+  #[napi]
+  pub async fn async_into_sum(self) -> i32 {
+    self.x + self.y
+  }
 }
 
 #[napi(copy)]

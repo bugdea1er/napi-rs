@@ -1,0 +1,25 @@
+error[E0277]: The native methods can't move values from napi. Try `&self` or `&mut self` instead.
+  --> tests/build_error_tests/copy_self_invalid.rs:11:18
+   |
+11 |   pub fn consume(self) -> String {
+   |                  ^^^^ the trait `NapiByValueReceiver` is not implemented for `NonCopy`
+   |
+note: required by a bound in `__napi_impl_helper_NonCopy_0::consume_c_callback::{closure#0}::__napi_copy_self`
+  --> tests/build_error_tests/copy_self_invalid.rs:8:1
+   |
+8  | #[napi]
+   | ^^^^^^^ required by this bound in `__napi_copy_self`
+   = note: this error originates in the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: The native methods can't move values from napi. Try `&self` or `&mut self` instead.
+  --> tests/build_error_tests/copy_self_invalid.rs:25:18
+   |
+25 |   pub fn consume(self) -> i32 {
+   |                  ^^^^ the trait `NapiByValueReceiver` is not implemented for `CopyWithoutAttr`
+   |
+note: required by a bound in `__napi_impl_helper_CopyWithoutAttr_1::consume_c_callback::{closure#0}::__napi_copy_self`
+  --> tests/build_error_tests/copy_self_invalid.rs:22:1
+   |
+22 | #[napi]
+   | ^^^^^^^ required by this bound in `__napi_copy_self`
+   = note: this error originates in the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)

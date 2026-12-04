@@ -17,6 +17,8 @@ pub struct NapiFn {
   pub is_async: bool,
   pub within_async_runtime: bool,
   pub fn_self: Option<FnSelf>,
+  /// Span of an owned `self` receiver, so the copy-class marker error points at it.
+  pub by_value_self_span: Option<Span>,
   pub kind: FnKind,
   pub vis: syn::Visibility,
   pub parent: Option<Ident>,

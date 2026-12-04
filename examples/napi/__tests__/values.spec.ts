@@ -831,6 +831,12 @@ test('copy class is accepted by value', async (t) => {
 
   // Method taking `self` mutably and another `CopyPoint` by value on the same instance.
   const selfAdd = new CopyPoint(2, 3)
+  const consumed = new CopyPoint(1, 2)
+  t.is(consumed.intoSum(), 3)
+  t.is(consumed.x, 1)
+  t.is(consumed.y, 2)
+  t.is(await consumed.asyncIntoSum(), 3)
+
   t.is(selfAdd.addAssign(selfAdd), 10)
   t.is(selfAdd.x, 4)
   t.is(selfAdd.y, 6)

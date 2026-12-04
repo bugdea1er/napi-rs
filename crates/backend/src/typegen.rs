@@ -1451,6 +1451,7 @@ mod tests {
       is_async: false,
       within_async_runtime: false,
       fn_self: Some(crate::FnSelf::Ref),
+      by_value_self_span: None,
       kind: crate::FnKind::Normal,
       vis: syn::Visibility::Inherited,
       parent: Some(syn::Ident::new("OvHolder", proc_macro2::Span::call_site())),

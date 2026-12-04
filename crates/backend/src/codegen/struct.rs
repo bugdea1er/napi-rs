@@ -163,6 +163,9 @@ fn gen_napi_value_map_impl(
       impl napi::bindgen_prelude::ValidateNapiValue for #name {
         #validate
       }
+
+      #[automatically_derived]
+      impl napi::bindgen_prelude::NapiByValueReceiver for #name {}
     }
   } else {
     quote! {}
