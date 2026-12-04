@@ -696,6 +696,7 @@ fn napi_fn_from_decl(
   } = sig.clone();
 
   let mut fn_self = None;
+  let mut by_value_self_span = None;
   let callback_traits = extract_fn_closure_generics(&generics)?;
 
   let args = sig
@@ -759,6 +760,10 @@ fn napi_fn_from_decl(
               } else {
                 fn_self = Some(FnSelf::Ref);
               }
+            }
+            syn::ReceiverKind::Value => {
+              fn_self = Some(FnSelf::Value);
+              by_value_self_span = Some(r.span());
             }
             _ => {
               errors.push(err_span!(
@@ -1026,6 +1031,7 @@ fn napi_fn_from_decl(
       vis,
       kind,
       fn_self,
+      by_value_self_span,
       parent: parent.cloned(),
       parent_js_name,
       comments: extract_doc_comments(&attrs),

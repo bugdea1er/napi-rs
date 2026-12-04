@@ -298,6 +298,17 @@ where
   unsafe { <T as crate::bindgen_runtime::ToNapiValue>::to_napi_value(env, *val) }
 }
 
+/// Implemented only for `#[napi(copy)]` classes.
+///
+/// A method that takes `self` by value asserts this trait. Classes that are not
+/// `#[napi(copy)]` keep the same receiver error they had when the parser
+/// rejected every owned `self`.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+  message = "The native methods can't move values from napi. Try `&self` or `&mut self` instead."
+)]
+pub trait NapiByValueReceiver: Copy + TypeName + MaybeTypeTag {}
+
 /// Unwrap and copy a `#[napi(copy)]` class instance by value.
 ///
 /// Unlike `FromNapiRef`, this does not register a borrow in a

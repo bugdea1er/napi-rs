@@ -11,6 +11,7 @@ fn run_build_error_tests() {
   t.compile_fail("tests/build_error_tests/well_known_symbol_invalid.rs");
   t.compile_fail("tests/build_error_tests/disposable_invalid.rs");
   t.compile_fail("tests/build_error_tests/copy_invalid.rs");
+  t.compile_fail("tests/build_error_tests/copy_self_invalid.rs");
   t.pass("tests/build_error_tests/copy_pass.rs");
   t.compile_fail("tests/build_error_tests/ts_arg_type_*.rs");
   t.compile_fail("tests/build_error_tests/fn_outside_impl_factory.rs");

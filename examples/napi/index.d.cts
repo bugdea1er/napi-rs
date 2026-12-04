@@ -259,6 +259,8 @@ export declare class CopyPoint {
   y: number
   constructor(x: number, y: number)
   addAssign(other: CopyPoint): number
+  intoSum(): number
+  asyncIntoSum(): Promise<number>
 }
 
 export declare class CopySegment {

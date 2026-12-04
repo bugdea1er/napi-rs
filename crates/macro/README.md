@@ -235,7 +235,11 @@ pub fn sum_point(point: CopyPoint) -> i32 {
 ```
 
 Both `#[derive(Copy)]` and handwritten `impl Copy` work, as does
-`#[napi(copy, constructor)]`. By-value conversion reads `*ptr` without keeping
+`#[napi(copy, constructor)]`. Methods on that class may also take `self` by
+value (`fn into_sum(self)` and `async fn async_into_sum(self)`). The same
+owned receiver on any other class is still rejected with "The native methods
+can't move values from napi. Try `&self` or `&mut self` instead." By-value
+conversion reads `*ptr` without keeping
 a borrow in the callback scope, so:
 
 - It works in direct arguments, `Option<T>`, `Vec<T>`, `Either`, `#[napi(strict)]`,
