@@ -2357,6 +2357,106 @@ mod tests {
   }
 
   #[test]
+  fn structured_enum_field_docs_break_before_the_field() {
+    let mut created = test_field("id", "String", Some("ResourceId"));
+    created.comments = vec!["Идентификатор созданного ресурса.".to_owned()];
+
+    let mut removed = test_field("id", "String", Some("ResourceId"));
+    removed.comments = vec![
+      "Идентификатор удаленного ресурса.".to_owned(),
+      "Поле остаётся на следующей строке.".to_owned(),
+    ];
+
+    let mut age = test_field("age", "Option<u8>", None);
+    age.setter = false;
+    age.comments = vec!["Возраст.".to_owned()];
+
+    let napi = crate::Napi {
+      item: crate::NapiItem::Struct(crate::NapiStruct {
+        name: syn::Ident::new("ResourceChange", proc_macro2::Span::call_site()),
+        js_name: "ResourceChange".to_owned(),
+        comments: vec!["Событие изменения списка ресурсов моделирования.".to_owned()],
+        js_mod: None,
+        use_nullable: false,
+        register_name: syn::Ident::new("ResourceChange", proc_macro2::Span::call_site()),
+        kind: crate::NapiStructKind::StructuredEnum(crate::NapiStructuredEnum {
+          variants: vec![
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("Hello", proc_macro2::Span::call_site()),
+              fields: vec![],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("Created", proc_macro2::Span::call_site()),
+              fields: vec![created],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("Removed", proc_macro2::Span::call_site()),
+              fields: vec![removed],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("Birthday", proc_macro2::Span::call_site()),
+              fields: vec![test_field("name", "String", None), age],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("Done", proc_macro2::Span::call_site()),
+              fields: vec![],
+              is_tuple: false,
+            },
+          ],
+          object_from_js: false,
+          object_to_js: true,
+          discriminant: "kind".to_owned(),
+          discriminant_case: None,
+        }),
+        has_lifetime: false,
+        is_generator: false,
+        is_async_generator: false,
+        type_tag: None,
+      }),
+    };
+
+    let type_def = napi.to_type_def().expect("type def");
+    super::ALIAS.with(|aliases| {
+      aliases.borrow_mut().remove("ResourceChange");
+    });
+    crate::typegen::r#struct::CLASS_STRUCTS.with(|classes| {
+      classes.borrow_mut().remove("ResourceChange");
+    });
+
+    let expected = r"  | { kind: 'Hello' }
+  | {
+kind: 'Created'
+/** Идентификатор созданного ресурса. */
+id: ResourceId
+}
+  | {
+kind: 'Removed'
+/**
+* Идентификатор удаленного ресурса.
+* Поле остаётся на следующей строке.
+*/
+id: ResourceId
+}
+  | {
+kind: 'Birthday'
+name: string
+/** Возраст. */
+readonly age?: number
+}
+  | { kind: 'Done' }";
+    assert_eq!(type_def.def, expected);
+    assert!(!type_def.def.contains("\n\n"));
+    assert_eq!(
+      type_def.js_doc.to_string(),
+      "/** Событие изменения списка ресурсов моделирования. */\n"
+    );
+  }
+
+  #[test]
   fn threadsafe_function_in_either_is_parenthesized() {
     let ty: syn::Type = syn::parse_str("Either<String, ThreadsafeFunction<i32, i32>>")
       .expect("Either<String, ThreadsafeFunction<i32, i32>> must parse");
