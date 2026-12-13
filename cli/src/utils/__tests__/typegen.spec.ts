@@ -941,7 +941,7 @@ a: string
     0,
   )
   t.true(formatted.includes('      value: {\n        a: string\n      }'))
-  t.true(formatted.includes('    }\n  | { kind: \'Empty\' }'))
+  t.true(formatted.includes("    }\n  | { kind: 'Empty' }"))
   t.false(formatted.includes('\n\n'))
 })
 

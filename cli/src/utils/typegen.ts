@@ -2654,9 +2654,7 @@ export function correctStringIdent(src: string, ident: number): string {
       // it are prose, not a type literal, and must not move the following
       // property.
       const isCommentLine =
-        isInMultilineComment ||
-        line.startsWith('/*') ||
-        line.startsWith('//')
+        isInMultilineComment || line.startsWith('/*') || line.startsWith('//')
       const netBraces = isCommentLine ? 0 : netUnquotedBraces(line)
 
       if (netBraces < 0 && !line.startsWith('|')) {
@@ -2670,8 +2668,7 @@ export function correctStringIdent(src: string, ident: number): string {
 
       if (
         line === '}' &&
-        unionObjectCloseDepth[unionObjectCloseDepth.length - 1] ===
-          bracketDepth
+        unionObjectCloseDepth[unionObjectCloseDepth.length - 1] === bracketDepth
       ) {
         bracketDepth = Math.max(0, bracketDepth - 1)
         unionObjectCloseDepth.pop()
