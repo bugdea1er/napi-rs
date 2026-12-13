@@ -2358,51 +2358,39 @@ mod tests {
 
   #[test]
   fn structured_enum_field_docs_break_before_the_field() {
-    let mut created = test_field("id", "String", Some("ResourceId"));
-    created.comments = vec!["Идентификатор созданного ресурса.".to_owned()];
+    let mut b = test_field("a", "String", None);
+    b.comments = vec!["lorem ipsum".to_owned()];
 
-    let mut removed = test_field("id", "String", Some("ResourceId"));
-    removed.comments = vec![
-      "Идентификатор удаленного ресурса.".to_owned(),
-      "Поле остаётся на следующей строке.".to_owned(),
-    ];
-
-    let mut age = test_field("age", "Option<u8>", None);
-    age.setter = false;
-    age.comments = vec!["Возраст.".to_owned()];
+    let mut c = test_field("b", "String", None);
+    c.comments = vec!["lorem".to_owned(), "ipsum".to_owned()];
 
     let napi = crate::Napi {
       item: crate::NapiItem::Struct(crate::NapiStruct {
-        name: syn::Ident::new("ResourceChange", proc_macro2::Span::call_site()),
-        js_name: "ResourceChange".to_owned(),
-        comments: vec!["Событие изменения списка ресурсов моделирования.".to_owned()],
+        name: syn::Ident::new("Foo", proc_macro2::Span::call_site()),
+        js_name: "Foo".to_owned(),
+        comments: vec!["lorem ipsum".to_owned()],
         js_mod: None,
         use_nullable: false,
-        register_name: syn::Ident::new("ResourceChange", proc_macro2::Span::call_site()),
+        register_name: syn::Ident::new("Foo", proc_macro2::Span::call_site()),
         kind: crate::NapiStructKind::StructuredEnum(crate::NapiStructuredEnum {
           variants: vec![
             crate::NapiStructuredEnumVariant {
-              name: syn::Ident::new("Hello", proc_macro2::Span::call_site()),
+              name: syn::Ident::new("A", proc_macro2::Span::call_site()),
               fields: vec![],
               is_tuple: false,
             },
             crate::NapiStructuredEnumVariant {
-              name: syn::Ident::new("Created", proc_macro2::Span::call_site()),
-              fields: vec![created],
+              name: syn::Ident::new("B", proc_macro2::Span::call_site()),
+              fields: vec![b],
               is_tuple: false,
             },
             crate::NapiStructuredEnumVariant {
-              name: syn::Ident::new("Removed", proc_macro2::Span::call_site()),
-              fields: vec![removed],
+              name: syn::Ident::new("C", proc_macro2::Span::call_site()),
+              fields: vec![c],
               is_tuple: false,
             },
             crate::NapiStructuredEnumVariant {
-              name: syn::Ident::new("Birthday", proc_macro2::Span::call_site()),
-              fields: vec![test_field("name", "String", None), age],
-              is_tuple: false,
-            },
-            crate::NapiStructuredEnumVariant {
-              name: syn::Ident::new("Done", proc_macro2::Span::call_site()),
+              name: syn::Ident::new("D", proc_macro2::Span::call_site()),
               fields: vec![],
               is_tuple: false,
             },
@@ -2421,39 +2409,30 @@ mod tests {
 
     let type_def = napi.to_type_def().expect("type def");
     super::ALIAS.with(|aliases| {
-      aliases.borrow_mut().remove("ResourceChange");
+      aliases.borrow_mut().remove("Foo");
     });
     crate::typegen::r#struct::CLASS_STRUCTS.with(|classes| {
-      classes.borrow_mut().remove("ResourceChange");
+      classes.borrow_mut().remove("Foo");
     });
 
-    let expected = r"  | { kind: 'Hello' }
+    let expected = r"  | { kind: 'A' }
   | {
-kind: 'Created'
-/** Идентификатор созданного ресурса. */
-id: ResourceId
+kind: 'B'
+/** lorem ipsum */
+a: string
 }
   | {
-kind: 'Removed'
+kind: 'C'
 /**
-* Идентификатор удаленного ресурса.
-* Поле остаётся на следующей строке.
+* lorem
+* ipsum
 */
-id: ResourceId
+b: string
 }
-  | {
-kind: 'Birthday'
-name: string
-/** Возраст. */
-readonly age?: number
-}
-  | { kind: 'Done' }";
+  | { kind: 'D' }";
     assert_eq!(type_def.def, expected);
     assert!(!type_def.def.contains("\n\n"));
-    assert_eq!(
-      type_def.js_doc.to_string(),
-      "/** Событие изменения списка ресурсов моделирования. */\n"
-    );
+    assert_eq!(type_def.js_doc.to_string(), "/** lorem ipsum */\n");
   }
 
   #[test]

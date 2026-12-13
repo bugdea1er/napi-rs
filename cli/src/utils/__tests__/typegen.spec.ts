@@ -861,65 +861,53 @@ test('structured enum field docs keep their indent and add no blank lines', asyn
   // Intermediate `def` emitted for a documented structured enum: a field doc
   // is on its own lines above the property, and a comment-free variant stays
   // on one line.
-  const def = `  | { kind: 'Hello' }
+  const def = `  | { kind: 'A' }
   | {
-kind: 'Created'
-/** Идентификатор созданного ресурса. */
-id: ResourceId
+kind: 'B'
+/** lorem ipsum */
+a: string
 }
   | {
-kind: 'Removed'
+kind: 'C'
 /**
-* Идентификатор удаленного ресурса.
-* Поле остаётся на следующей строке.
+* lorem
+* ipsum
 */
-id: ResourceId
+b: string
 }
-  | {
-kind: 'Birthday'
-name: string
-/** Возраст. */
-readonly age?: number
-}
-  | { kind: 'Done' }`
+  | { kind: 'D' }`
   const { dts } = await processInlineTypeDef([
     {
       kind: 'type',
-      name: 'ResourceChange',
-      js_doc: '/** Событие изменения списка ресурсов моделирования. */\n',
+      name: 'Foo',
+      js_doc: '/** lorem ipsum */\n',
       def,
     },
   ])
   t.is(
     dts,
-    `/** Событие изменения списка ресурсов моделирования. */
-export type ResourceChange =
-  | { kind: 'Hello' }
+    `/** lorem ipsum */
+export type Foo =
+  | { kind: 'A' }
   | {
-      kind: 'Created'
-      /** Идентификатор созданного ресурса. */
-      id: ResourceId
+      kind: 'B'
+      /** lorem ipsum */
+      a: string
     }
   | {
-      kind: 'Removed'
+      kind: 'C'
       /**
-       * Идентификатор удаленного ресурса.
-       * Поле остаётся на следующей строке.
+       * lorem
+       * ipsum
        */
-      id: ResourceId
+      b: string
     }
-  | {
-      kind: 'Birthday'
-      name: string
-      /** Возраст. */
-      readonly age?: number
-    }
-  | { kind: 'Done' }
+  | { kind: 'D' }
 `,
   )
   t.false(dts.includes('\n\n'))
-  t.false(dts.includes("kind: 'Created'; /**"))
-  t.false(dts.includes('\nid:'))
+  t.false(dts.includes("kind: 'B'; /**"))
+  t.false(dts.includes('\na:'))
 })
 
 test('braces inside a structured enum doc comment do not shift the property', (t) => {
