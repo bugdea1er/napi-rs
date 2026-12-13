@@ -2634,6 +2634,12 @@ function preprocessTypeDef(defs: TypeDefLine[]): Map<string, TypeDefLine[]> {
 
 export function correctStringIdent(src: string, ident: number): string {
   let bracketDepth = 0
+  // A documented structured-enum arm is `| {` on its own line, then properties,
+  // then `}`. The `{` shares the line with `|`, so the brace count alone lines
+  // the properties up with `{` and the `}` up with `|`. Remember the depth the
+  // closing brace should keep so the properties sit inside the brace and `}`
+  // sits under `{`.
+  const unionObjectCloseDepth: number[] = []
   const result = src
     .split('\n')
     .map((rawLine) => {
@@ -2644,7 +2650,12 @@ export function correctStringIdent(src: string, ident: number): string {
 
       const isInMultilineComment = line.startsWith('*')
       const isTypeDeclaration = line.endsWith('=')
-      const netBraces = isInMultilineComment ? 0 : netUnquotedBraces(line)
+      // A doc comment is its own line (`/** … */`, `* …`, `*/`). Braces inside
+      // it are prose, not a type literal, and must not move the following
+      // property.
+      const isCommentLine =
+        isInMultilineComment || line.startsWith('/*') || line.startsWith('//')
+      const netBraces = isCommentLine ? 0 : netUnquotedBraces(line)
 
       if (netBraces < 0 && !line.startsWith('|')) {
         bracketDepth = Math.max(0, bracketDepth + netBraces)
@@ -2655,8 +2666,20 @@ export function correctStringIdent(src: string, ident: number): string {
         rightIndent += 1
       }
 
+      if (
+        line === '}' &&
+        unionObjectCloseDepth[unionObjectCloseDepth.length - 1] === bracketDepth
+      ) {
+        bracketDepth = Math.max(0, bracketDepth - 1)
+        unionObjectCloseDepth.pop()
+      }
+
       if (netBraces > 0) {
         bracketDepth += netBraces
+        if (line === '| {') {
+          bracketDepth += 1
+          unionObjectCloseDepth.push(bracketDepth - 1)
+        }
       } else if (
         isTypeDeclaration &&
         !isInMultilineComment &&

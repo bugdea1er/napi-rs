@@ -6,7 +6,10 @@ use super::{
   add_alias, format_js_property_name, ts_type_or_infer, ty_to_ts_type, with_type_refs, ToTypeDef,
   TypeDef, TypeRefs,
 };
-use crate::{typegen::JSDoc, util::to_case, NapiImpl, NapiStruct, NapiStructField, NapiStructKind};
+use crate::{
+  typegen::JSDoc, util::to_case, NapiImpl, NapiStruct, NapiStructField, NapiStructKind,
+  NapiStructuredEnum, NapiStructuredEnumVariant,
+};
 
 thread_local! {
   /// A `Task`'s output type text, plus the `#[napi]` type references it holds
@@ -302,6 +305,51 @@ impl NapiStruct {
     Some((field_str, arg, required_arg))
   }
 
+  /// A field doc always ends in a newline. Joining it onto the discriminant
+  /// with `"; "` leaves the next property on the following line, sharing that
+  /// line with the closing `}`, and the declaration printer then indents the
+  /// property beside the union arm. Documented variants are broken out so each
+  /// property and its doc occupy their own lines, with no blank line between
+  /// them. Variants whose fields have no docs stay on one line.
+  fn gen_structured_enum_variant(
+    &self,
+    structured_enum: &NapiStructuredEnum,
+    variant: &NapiStructuredEnumVariant,
+  ) -> String {
+    let discriminant_value = if let Some(case) = structured_enum.discriminant_case {
+      to_case(variant.name.to_string(), case)
+    } else {
+      variant.name.to_string()
+    };
+    let discriminant = format!("{}: '{}'", structured_enum.discriminant, discriminant_value);
+    let fields = variant
+      .fields
+      .iter()
+      .filter(|field| field.getter)
+      .filter_map(|field| self.gen_field(field).map(|(field, _, _)| field))
+      .collect::<Vec<_>>();
+
+    if !fields.iter().any(|field| field.contains('\n')) {
+      let def = iter::once(discriminant)
+        .chain(fields)
+        .collect::<Vec<_>>()
+        .join("; ");
+      return format!("  | {{ {def} }}");
+    }
+
+    let mut lines = vec![discriminant];
+    for field in &fields {
+      lines.extend(
+        field
+          .split('\n')
+          .map(str::trim)
+          .filter(|line| !line.is_empty())
+          .map(ToOwned::to_owned),
+      );
+    }
+    format!("  | {{\n{}\n}}", lines.join("\n"))
+  }
+
   fn gen_ts_class(&self) -> String {
     match &self.kind {
       NapiStructKind::Transparent(transparent) => {
@@ -363,27 +411,7 @@ impl NapiStruct {
       NapiStructKind::StructuredEnum(structured_enum) => structured_enum
         .variants
         .iter()
-        .map(|variant| {
-          let def = iter::once(format!(
-            "{}: '{}'",
-            structured_enum.discriminant,
-            if let Some(case) = structured_enum.discriminant_case {
-              to_case(variant.name.to_string(), case)
-            } else {
-              variant.name.to_string()
-            }
-          ))
-          .chain(
-            variant
-              .fields
-              .iter()
-              .filter(|f| f.getter)
-              .filter_map(|f| self.gen_field(f).map(|(field, _, _)| field)),
-          )
-          .collect::<Vec<_>>()
-          .join("; ");
-          format!("  | {{ {def} }}")
-        })
+        .map(|variant| self.gen_structured_enum_variant(structured_enum, variant))
         .collect::<Vec<_>>()
         .join("\n"),
     }
