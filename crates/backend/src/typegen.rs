@@ -2357,6 +2357,85 @@ mod tests {
   }
 
   #[test]
+  fn structured_enum_field_docs_break_before_the_field() {
+    let mut b = test_field("a", "String", None);
+    b.comments = vec!["lorem ipsum".to_owned()];
+
+    let mut c = test_field("b", "String", None);
+    c.comments = vec!["lorem".to_owned(), "ipsum".to_owned()];
+
+    let napi = crate::Napi {
+      item: crate::NapiItem::Struct(crate::NapiStruct {
+        name: syn::Ident::new("Foo", proc_macro2::Span::call_site()),
+        js_name: "Foo".to_owned(),
+        comments: vec!["lorem ipsum".to_owned()],
+        js_mod: None,
+        use_nullable: false,
+        register_name: syn::Ident::new("Foo", proc_macro2::Span::call_site()),
+        kind: crate::NapiStructKind::StructuredEnum(crate::NapiStructuredEnum {
+          variants: vec![
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("A", proc_macro2::Span::call_site()),
+              fields: vec![],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("B", proc_macro2::Span::call_site()),
+              fields: vec![b],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("C", proc_macro2::Span::call_site()),
+              fields: vec![c],
+              is_tuple: false,
+            },
+            crate::NapiStructuredEnumVariant {
+              name: syn::Ident::new("D", proc_macro2::Span::call_site()),
+              fields: vec![],
+              is_tuple: false,
+            },
+          ],
+          object_from_js: false,
+          object_to_js: true,
+          discriminant: "kind".to_owned(),
+          discriminant_case: None,
+        }),
+        has_lifetime: false,
+        is_generator: false,
+        is_async_generator: false,
+        type_tag: None,
+      }),
+    };
+
+    let type_def = napi.to_type_def().expect("type def");
+    super::ALIAS.with(|aliases| {
+      aliases.borrow_mut().remove("Foo");
+    });
+    crate::typegen::r#struct::CLASS_STRUCTS.with(|classes| {
+      classes.borrow_mut().remove("Foo");
+    });
+
+    let expected = r"  | { kind: 'A' }
+  | {
+kind: 'B'
+/** lorem ipsum */
+a: string
+}
+  | {
+kind: 'C'
+/**
+* lorem
+* ipsum
+*/
+b: string
+}
+  | { kind: 'D' }";
+    assert_eq!(type_def.def, expected);
+    assert!(!type_def.def.contains("\n\n"));
+    assert_eq!(type_def.js_doc.to_string(), "/** lorem ipsum */\n");
+  }
+
+  #[test]
   fn threadsafe_function_in_either_is_parenthesized() {
     let ty: syn::Type = syn::parse_str("Either<String, ThreadsafeFunction<i32, i32>>")
       .expect("Either<String, ThreadsafeFunction<i32, i32>> must parse");

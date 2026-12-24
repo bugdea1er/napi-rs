@@ -857,6 +857,94 @@ test('no-const-enum string enums keep commas and escapes inside values', async (
   t.true(dts.includes("export type Label = 'a,b' | 'say \\'hi\\'' | 2"))
 })
 
+test('structured enum field docs keep their indent and add no blank lines', async (t) => {
+  // Intermediate `def` emitted for a documented structured enum: a field doc
+  // is on its own lines above the property, and a comment-free variant stays
+  // on one line.
+  const def = `  | { kind: 'A' }
+  | {
+kind: 'B'
+/** lorem ipsum */
+a: string
+}
+  | {
+kind: 'C'
+/**
+* lorem
+* ipsum
+*/
+b: string
+}
+  | { kind: 'D' }`
+  const { dts } = await processInlineTypeDef([
+    {
+      kind: 'type',
+      name: 'Foo',
+      js_doc: '/** lorem ipsum */\n',
+      def,
+    },
+  ])
+  t.is(
+    dts,
+    `/** lorem ipsum */
+export type Foo =
+  | { kind: 'A' }
+  | {
+      kind: 'B'
+      /** lorem ipsum */
+      a: string
+    }
+  | {
+      kind: 'C'
+      /**
+       * lorem
+       * ipsum
+       */
+      b: string
+    }
+  | { kind: 'D' }
+`,
+  )
+  t.false(dts.includes('\n\n'))
+  t.false(dts.includes("kind: 'B'; /**"))
+  t.false(dts.includes('\na:'))
+})
+
+test('braces inside a structured enum doc comment do not shift the property', (t) => {
+  const formatted = correctStringIdent(
+    `export type Shape =
+  | {
+kind: 'Box'
+/** napi = { version = 2 } */
+id: string
+}
+  | { kind: 'Empty' }`,
+    0,
+  )
+  t.true(
+    formatted.includes('      /** napi = { version = 2 } */\n      id: string'),
+  )
+  t.true(formatted.includes("    }\n  | { kind: 'Empty' }"))
+  t.false(formatted.includes('\n\n'))
+})
+
+test('structured enum union objects keep a nested field inside the arm', (t) => {
+  const formatted = correctStringIdent(
+    `export type Shape =
+  | {
+kind: 'Box'
+value: {
+a: string
+}
+}
+  | { kind: 'Empty' }`,
+    0,
+  )
+  t.true(formatted.includes('      value: {\n        a: string\n      }'))
+  t.true(formatted.includes("    }\n  | { kind: 'Empty' }"))
+  t.false(formatted.includes('\n\n'))
+})
+
 test('correctStringIdent keeps nested object-type fields indented', (t) => {
   const input = `export declare function bufferComplexOverride(value: {
   Buffer(): "line"
